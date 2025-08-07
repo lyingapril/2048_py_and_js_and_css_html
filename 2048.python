@@ -1,0 +1,288 @@
+import random, os, sys, matplotlib
+
+# 确保中文显示正常
+try:
+    import matplotlib.pyplot as plt
+    plt.rcParams["font.family"] = ["SimHei", "WenQuanYi Micro Hei", "Heiti TC"]
+except ImportError:
+    pass
+
+class Game2048:
+    def __init__(self):
+        # 初始化4x4的游戏板
+        self.board = [[0 for _ in range(4)] for _ in range(4)]
+        self.score = 0
+        self.game_over = False
+        self.win = False
+        
+        # 初始生成两个数字
+        self.add_new_number()
+        self.add_new_number()
+    
+    def add_new_number(self):
+        """在空白位置随机添加一个2或4（90%概率生成2，10%概率生成4）"""
+        # 找到所有空白位置
+        empty_cells = []
+        for i in range(4):
+            for j in range(4):
+                if self.board[i][j] == 0:
+                    empty_cells.append((i, j))
+        
+        if empty_cells:
+            # 随机选择一个空白位置
+            i, j = random.choice(empty_cells)
+            # 90%概率生成2，10%概率生成4
+            self.board[i][j] = 2 if random.random() < 0.9 else 4
+            return True
+        return False
+    
+    def print_board(self):
+        """打印游戏板"""
+        # 清屏
+        os.system('cls' if os.name == 'nt' else 'clear')
+        
+        print("=" * 25)
+        print(f"   2048游戏   分数: {self.score}")
+        print("=" * 25)
+        
+        for row in self.board:
+            print("|", end="")
+            for num in row:
+                if num == 0:
+                    print(" " * 5 + "|", end="")
+                else:
+                    # 格式化输出，保持对齐
+                    print(f"{num:5d}|", end="")
+            print()
+            print("-" * 25)
+        
+        print("操作说明: 方向键控制移动，q退出游戏")
+        if self.win:
+            print("恭喜你，获胜了！")
+        if self.game_over:
+            print("游戏结束！")
+    
+    def merge_row(self, row):
+        """合并一行中的相同数字，返回合并后的行和获得的分数"""
+        # 移除所有0
+        new_row = [num for num in row if num != 0]
+        score = 0
+        
+        # 合并相邻的相同数字
+        i = 0
+        while i < len(new_row) - 1:
+            if new_row[i] == new_row[i + 1]:
+                new_row[i] *= 2
+                score += new_row[i]
+                new_row.pop(i + 1)
+            i += 1
+        
+        # 补0，使行长度为4
+        while len(new_row) < 4:
+            new_row.append(0)
+        
+        return new_row, score
+    
+    def move_left(self):
+        """向左移动方块"""
+        original_board = [row.copy() for row in self.board]
+        total_score = 0
+        
+        for i in range(4):
+            self.board[i], score = self.merge_row(self.board[i])
+            total_score += score
+        
+        self.score += total_score
+        # 检查是否有移动
+        return original_board != self.board
+    
+    def move_right(self):
+        """向右移动方块"""
+        original_board = [row.copy() for row in self.board]
+        total_score = 0
+        
+        for i in range(4):
+            # 反转行，使用向左移动的逻辑，然后再反转回来
+            reversed_row = self.board[i][::-1]
+            merged_row, score = self.merge_row(reversed_row)
+            self.board[i] = merged_row[::-1]
+            total_score += score
+        
+        self.score += total_score
+        # 检查是否有移动
+        return original_board != self.board
+    
+    def move_up(self):
+        """向上移动方块"""
+        original_board = [row.copy() for row in self.board]
+        total_score = 0
+        
+        for j in range(4):
+            # 提取列
+            column = [self.board[i][j] for i in range(4)]
+            merged_column, score = self.merge_row(column)
+            total_score += score
+            
+            # 更新列
+            for i in range(4):
+                self.board[i][j] = merged_column[i]
+        
+        self.score += total_score
+        # 检查是否有移动
+        return original_board != self.board
+    
+    def move_down(self):
+        """向下移动方块"""
+        original_board = [row.copy() for row in self.board]
+        total_score = 0
+        
+        for j in range(4):
+            # 提取列并反转，使用向左移动的逻辑，然后再反转回来
+            column = [self.board[i][j] for i in range(4)][::-1]
+            merged_column, score = self.merge_row(column)
+            merged_column = merged_column[::-1]
+            total_score += score
+            
+            # 更新列
+            for i in range(4):
+                self.board[i][j] = merged_column[i]
+        
+        self.score += total_score
+        # 检查是否有移动
+        return original_board != self.board
+    
+    def check_win(self):
+        """检查是否获胜（出现2048）"""
+        for row in self.board:
+            if 2048 in row:
+                self.win = True
+                return True
+        return False
+    
+    def check_game_over(self):
+        """检查游戏是否结束（没有可移动的方块）"""
+        # 检查是否有空白位置
+        for row in self.board:
+            if 0 in row:
+                return False
+        
+        # 检查是否有可合并的相邻方块
+        for i in range(4):
+            for j in range(4):
+                # 检查右侧
+                if j < 3 and self.board[i][j] == self.board[i][j + 1]:
+                    return False
+                # 检查下方
+                if i < 3 and self.board[i][j] == self.board[i + 1][j]:
+                    return False
+        
+        self.game_over = True
+        return True
+    
+    def get_user_input(self):
+        """获取用户输入的方向，支持WASD和方向键"""
+        if sys.platform.startswith('win'):
+            import msvcrt
+            while True:
+                key = msvcrt.getch()
+                # 方向键的第一个字节是0xE0
+                if key == b'\xe0':
+                    key = msvcrt.getch()
+                    if key == b'H':  # 上
+                        return 'up'
+                    elif key == b'P':  # 下
+                        return 'down'
+                    elif key == b'K':  # 左
+                        return 'left'
+                    elif key == b'M':  # 右
+                        return 'right'
+                else:
+                    # 处理WASD按键（支持大小写）
+                    char = key.decode().lower()
+                    if char == 'w':
+                        return 'up'
+                    elif char == 's':
+                        return 'down'
+                    elif char == 'a':
+                        return 'left'
+                    elif char == 'd':
+                        return 'right'
+                    elif char == 'q':  # 退出
+                        return 'quit'
+        else:
+            # 对于类Unix系统
+            import tty
+            import termios
+            fd = sys.stdin.fileno()
+            old_settings = termios.tcgetattr(fd)
+            try:
+                tty.setraw(sys.stdin.fileno())
+                while True:
+                    key = sys.stdin.read(1)
+                    # 处理WASD按键（支持大小写）
+                    char = key.lower()
+                    if char == 'w':
+                        return 'up'
+                    elif char == 's':
+                        return 'down'
+                    elif char == 'a':
+                        return 'left'
+                    elif char == 'd':
+                        return 'right'
+                    elif char == 'q':  # 退出
+                        return 'quit'
+                    # 方向键的转义序列
+                    elif key == '\x1b':
+                        key = sys.stdin.read(2)
+                        if key == '[A':
+                            return 'up'
+                        elif key == '[B':
+                            return 'down'
+                        elif key == '[C':
+                            return 'right'
+                        elif key == '[D':
+                            return 'left'
+            finally:
+                termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+    def play(self):
+        """游戏主循环"""
+        while True:
+            self.print_board()
+            
+            # 检查游戏状态
+            if self.win or self.game_over:
+                print("按q退出，或任意键重新开始")
+                key = self.get_user_input()
+                if key == 'quit':
+                    break
+                else:
+                    # 重新开始游戏
+                    self.__init__()
+                    continue
+            
+            # 获取用户输入
+            direction = self.get_user_input()
+            if direction == 'quit':
+                break
+            
+            # 移动方块
+            moved = False
+            if direction == 'left':
+                moved = self.move_left()
+            elif direction == 'right':
+                moved = self.move_right()
+            elif direction == 'up':
+                moved = self.move_up()
+            elif direction == 'down':
+                moved = self.move_down()
+            
+            # 如果有移动，添加新数字并检查游戏状态
+            if moved:
+                self.add_new_number()
+                self.check_win()
+                self.check_game_over()
+
+if __name__ == "__main__":
+    game = Game2048()
+    game.play()
+    print("谢谢游玩！")
